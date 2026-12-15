@@ -1,4 +1,4 @@
 interface:
-  display_name: "等回复时刷抖音"
-  short_description: "在 Codex 等待回复时打开抖音网页版，回复完成或中断后自动返回"
-  default_prompt: "用 $douyin-wait 检查并启用等待回复时自动打开抖音的功能。"
+  display_name: "等回复时看抖音或哔哩哔哩"
+  short_description: "在等待 Codex 回复时选择抖音或哔哩哔哩，记住选择并在回复结束时关窗"
+  default_prompt: "用 $douyin-wait 检查视频等待窗口的配置和当前默认平台。"

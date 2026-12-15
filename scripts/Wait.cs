@@ -141,83 +141,21 @@ static class Wait {
         };
     }
 
-    static bool Douyin(string url) {
-        Uri uri;
-        return Uri.TryCreate(url, UriKind.Absolute, out uri) && uri.Scheme == "https" &&
-            (uri.Host == "douyin.com" || uri.Host.EndsWith(".douyin.com", StringComparison.OrdinalIgnoreCase));
-    }
-
     static void Play(EventWaitHandle session, EventWaitHandle turn, IntPtr owner, int pid) {
-        using (var window = new Form())
-        using (var view = new WebView2())
-        using (var timer = new System.Windows.Forms.Timer()) {
-            var elapsed = Stopwatch.StartNew();
-            window.Text = "抖音 · 等待 Codex 回复";
-            window.StartPosition = FormStartPosition.Manual;
-            var screen = Screen.FromHandle(owner).WorkingArea;
-            window.Bounds = System.Drawing.Rectangle.Inflate(screen, -screen.Width/12, -screen.Height/16);
-            window.BackColor = System.Drawing.Color.FromArgb(24, 24, 28);
-            view.Dock = DockStyle.Fill;
-            view.CreationProperties = new CoreWebView2CreationProperties {
-                UserDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "CodexDouyinWait", "WebView2"),
-                AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required"
-            };
-            window.Controls.Add(view);
-            timer.Interval = 150;
-            timer.Tick += (sender,e) => {
-                if (turn.WaitOne(0) || session.WaitOne(0) || elapsed.Elapsed.TotalMinutes >= 30 ||
-                    CodexPid(owner) != pid || File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "paused")))
-                    window.Close();
-            };
-            window.FormClosing += (sender,e) => {
-                timer.Stop();
-                if (GetForegroundWindow() == window.Handle && CodexPid(owner) == pid)
+        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CodexDouyinWait");
+        string paused = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "paused");
+        Func<bool> ended = () => turn.WaitOne(0) || session.WaitOne(0) ||
+            CodexPid(owner) != pid || File.Exists(paused);
+        if (ended() || GetForegroundWindow() != owner) return;
+        using (var window = new Player(folder, Screen.FromHandle(owner).WorkingArea, ended,
+            handle => {
+                if (GetForegroundWindow() == handle && CodexPid(owner) == pid)
                     SetForegroundWindow(owner);
-            };
-            window.Shown += async (sender,e) => {
-                timer.Start();
-                window.Activate();
-                try {
-                    await view.EnsureCoreWebView2Async(null);
-                    if (window.IsDisposed || turn.WaitOne(0) || session.WaitOne(0)) return;
-                    var page = view.CoreWebView2;
-                    page.NewWindowRequested += (s,a) => { a.Handled = true; };
-                    page.PermissionRequested += (s,a) => { a.State = CoreWebView2PermissionState.Deny; };
-                    page.DownloadStarting += (s,a) => { a.Cancel = true; };
-                    page.NavigationStarting += (s,a) => { if (!Douyin(a.Uri)) a.Cancel = true; };
-                    page.NavigationCompleted += async (s,a) => {
-                        if (!a.IsSuccess || window.IsDisposed || !Douyin(page.Source)) return;
-                        try { await page.ExecuteScriptAsync(AutoPlay); } catch { }
-                    };
-                    page.Navigate("https://www.douyin.com/?recommend=1");
-                } catch { if (!window.IsDisposed) window.Close(); }
-            };
-            if (!turn.WaitOne(0) && !session.WaitOne(0) && GetForegroundWindow() == owner)
-                Application.Run(window);
+            })) {
+            if (!ended() && GetForegroundWindow() == owner) Application.Run(window);
         }
     }
-
-    // Attempt the first visible video once. Leave pause, sound and scrolling to the user.
-    const string AutoPlay = @"(() => {
-        if (window.__codexFirstVideo) return;
-        window.__codexFirstVideo = true;
-        let n = 0;
-        const done = () => clearInterval(id);
-        const id = setInterval(() => {
-            if (++n > 50) return done();
-            const video = [...document.querySelectorAll('video')].find(v => {
-                const r = v.getBoundingClientRect();
-                return v.readyState >= 1 && r.width > 160 && r.height > 160 &&
-                  r.top < innerHeight/2 && r.bottom > innerHeight/2 &&
-                  r.left < innerWidth && r.right > 0;
-            });
-            if (!video) return;
-            done();
-            if (video.paused) video.play().catch(() => {});
-        }, 300);
-        ['pointerdown','wheel','keydown'].forEach(t => addEventListener(t,done,{once:true,capture:true}));
-    })()";
 
     static void CheckRuntime() {
         Console.WriteLine(CoreWebView2Environment.GetAvailableBrowserVersionString(null));

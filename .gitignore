@@ -1,0 +1,17 @@
+# Local builds and runtime state
+/scripts/Wait.exe
+/scripts/Wait.pdb
+/scripts/paused
+/bin/
+/obj/
+
+# Local Codex settings and editor files
+/.codex/
+/.vs/
+/.vscode/
+*.user
+*.suo
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
